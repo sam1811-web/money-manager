@@ -1,13 +1,25 @@
 /* Lets the installed app open without internet. It stores the app's own files only, never your entries.
  * Online, the newest files are used; offline or on a very slow connection, the stored copies are. */
 const CACHE = 'money-manager-app';
-const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/96.png', 'icons/180.png', 'icons/192.png', 'icons/512.png',
+// Only what the app needs to run. The home-screen icons are left out: the phone keeps its own copy.
+const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/96.png',
   'js/core.js', 'js/store.js', 'js/photos.js', 'js/ui.js', 'js/dialogs.js', 'js/install.js', 'js/app.js'];
 const URLS = new Set(FILES.map((f) => new URL(f, self.location).href));
 
+/** Saves one file, trying again if the connection drops. */
+async function store(cache, file, tries = 4) {
+  try {
+    await cache.add(new Request(file, { cache: 'no-cache' }));
+  } catch (error) {
+    if (tries <= 1) throw error;
+    await new Promise((resolve) => { setTimeout(resolve, 1000); });
+    await store(cache, file, tries - 1);
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE)
-    .then((cache) => cache.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
+    .then((cache) => Promise.all(FILES.map((f) => store(cache, f))))
     .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
