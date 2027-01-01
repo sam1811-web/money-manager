@@ -7,10 +7,10 @@
   const main = document.getElementById('main');
 
   const view = {
-    month: C.monthOf(C.toISO(new Date())), tab: 'daily', period: 'month', type: '', categoryId: '', accountId: '', text: '', limit: 100,
+    month: C.monthOf(C.toISO(new Date())), tab: 'daily', period: 'month', type: '', categoryId: '', accountId: '', text: '', limit: 100, filters: false,
     statType: 'expense', statPeriod: 'month',
   };
-  const NO_FILTERS = { type: '', categoryId: '', accountId: '', text: '', limit: 100 };
+  const NO_FILTERS = { type: '', categoryId: '', accountId: '', text: '', limit: 100, filters: false };
   const S = () => Store.state;
   const today = () => C.toISO(new Date());
   const thisMonth = () => C.monthOf(today());
@@ -25,22 +25,26 @@
   const empty = (emoji, text, label, run) => h('div', { class: 'empty' }, h('span', { class: 'empty-icon', 'aria-hidden': 'true' }, emoji),
     h('p', null, text), label && button(label, run));
 
-  /** The coloured top of every page. */
+  /** The coloured top of every page: one bar with a title and round buttons, then tabs. */
   const band = (...body) => h('header', { class: 'band' }, h('div', { class: 'wrap' }, body));
+  const bar = (left, title, right) => h('div', { class: 'bar' }, h('div', { class: 'bar-side' }, left), title, h('div', { class: 'bar-side end' }, right));
+  const roundButton = (name, label, onclick, props) => button(icon(name), onclick, 'round', { 'aria-label': label, ...props });
+  const subPage = (title) => band(bar(h('a', { class: 'round', href: '#settings', 'aria-label': 'Back to More' }, icon('prev')), h('h1', null, title)));
+  const tabs = (label, options, value, onpick) => { const el = segmented(label, options, value, onpick); el.classList.add('tabs'); return el; };
 
-  function monthNav(byYear) {
+  /** Three figures in a row under the top, always in view. */
+  const strip = (items) => h('div', { class: 'strip' }, h('dl', { class: 'wrap' },
+    items.map(([label, value, cls]) => h('div', null, h('dt', null, label), h('dd', { class: `num ${cls || ''}` }, value)))));
+  const monthStrip = (m) => strip([['Income', money(m.income), 'income'], ['My expenses', money(m.spent), 'expense'], ['Total', net(m.net)]]);
+
+  function monthNav(byYear, left, right) {
     const go = (n) => () => { view.month = C.addMonths(view.month, byYear ? n * 12 : n); view.limit = 100; render(); };
     const unit = byYear ? 'year' : 'month';
-    const isNow = byYear ? view.month.slice(0, 4) === today().slice(0, 4) : view.month === thisMonth();
-    return h('div', { class: 'month-nav' },
-      button(icon('prev'), go(-1), 'round', { 'aria-label': `Previous ${unit}`, 'data-keep': 'prev' }),
+    return bar(left, h('div', { class: 'month-nav' },
+      roundButton('prev', `Previous ${unit}`, go(-1), { 'data-keep': 'prev' }),
       h('h1', null, byYear ? view.month.slice(0, 4) : fmt.month(view.month)),
-      button(icon('next'), go(1), 'round', { 'aria-label': `Next ${unit}`, 'data-keep': 'next' }),
-      !isNow && button(`This ${unit}`, () => { view.month = thisMonth(); render(); }, 'on-band'));
+      roundButton('next', `Next ${unit}`, go(1), { 'data-keep': 'next' })), right);
   }
-
-  const totals = (m) => h('dl', { class: 'totals' },
-    [['Income', money(m.income)], ['Spent', money(m.spent)], ['Difference', net(m.net)]].map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))));
 
   const inOut = (m) => h('span', { class: 'in-out num' },
     h('span', { class: m.income ? 'income' : 'zero' }, m.income ? `+${money(m.income)}` : money(0)),
@@ -71,7 +75,7 @@
     for (const t of items) days.has(t.date) ? days.get(t.date).push(t) : days.set(t.date, [t]);
     return [...days].map(([date, list]) => {
       const sum = (type) => list.reduce((n, t) => n + (t.type === type ? t.amount : 0), 0);
-      return h('section', { class: 'day' },
+      return h('section', { class: 'day card flat' },
         h('h3', null, h('span', { class: 'day-num' }, String(Number(date.slice(8)))),
           h('span', { class: 'day-name' }, date === today() ? 'Today' : fmt.weekday(date), withYear && h('span', null, ` ${fmt.full(date)}`)),
           inOut({ income: sum('income'), spent: sum('expense') })),
@@ -84,7 +88,7 @@
       h('span', { style: { width: `${Math.min(100, (spent / budget) * 100)}%` } }));
   }
 
-  // ---------- home ----------
+  // ---------- summary ----------
   function headline(b, m) {
     if (!b.budget) {
       return [h('p', { class: 'hero-label' }, m.net < 0 ? 'Spent more than came in' : 'Kept this month'),
@@ -116,17 +120,19 @@
 
   function favourites() {
     const list = S().favorites;
-    if (!list.length) return null;
-    const add = (f) => () => attempt(() => Store.commit((s) => {
-      s.tx.push({ ...f, id: C.newId(), date: today(), created: Date.now() });
-    }), `${describe(f).title} ${money(f.amount)} added for today.`, true);
-    return card('Favourites', button('Edit', () => {
-      const dlg = dialog('Edit favourites', h('ul', { class: 'rows' }, list.map((f) => row(f, () => { dlg.close_(); entryDialog({ existing: f, mode: 'favorite' }); }))), { save: 'Done' });
-    }, 'quiet'), h('div', { class: 'favs' }, list.map((f) => {
-      const d = describe(f);
-      return h('button', { type: 'button', class: 'fav', 'aria-label': `Add ${d.title}, ${money(f.amount)}, today`, onclick: add(f) },
-        tile(d.icon, d.color), h('span', { class: 'what' }, h('span', { class: 'title' }, d.title), h('span', { class: 'sub num' }, signed(f))));
-    })));
+    const add = (f) => () => {
+      dlg.close_();
+      attempt(() => Store.commit((s) => { s.tx.push({ ...f, id: C.newId(), date: today(), created: Date.now() }); }),
+        `${describe(f).title} ${money(f.amount)} added for today.`, true);
+    };
+    const dlg = dialog('Favourites', list.length
+      ? [h('p', { class: 'hint' }, 'Tap one to add it for today.'), h('ul', { class: 'rows' }, list.map((f) => {
+        const item = row(f, add(f));
+        item.classList.add('with-edit');
+        item.append(button('Edit', () => { dlg.close_(); entryDialog({ existing: f, mode: 'favorite' }); }, 'quiet'));
+        return item;
+      }))]
+      : empty('⭐', 'For things you buy often, such as tea or a train ticket. Add an entry and tick “Also save as a favourite”.'), { save: 'Close' });
   }
 
   function compareText(m) {
@@ -159,47 +165,50 @@
   const lastMonths = (n) => Array.from({ length: n }, (_, i) => C.addMonths(view.month, i - n + 1))
     .map((month) => ({ month, ...C.monthSummary(S(), month) }));
 
-  function home() {
+  function budgetsCard() {
     const s = S();
-    if (!s.tx.length && !s.rules.length) {
-      const step = (emoji, color, title, text, run) => h('li', null, h('button', { type: 'button', class: 'row', onclick: run },
-        tile(emoji, color), h('span', { class: 'what wrap-text' }, h('span', { class: 'title' }, title), h('span', { class: 'sub' }, text)), icon('next')));
-      return [band(h('h1', { class: 'welcome' }, 'Know where your money goes'),
-        h('p', { class: 'hero-note' }, 'Add what you last spent. Your charts and totals build up from there.'),
-        button('Add your first expense', () => entryDialog(), 'on-band strong')),
-      card('Set up in three steps', null, h('ul', { class: 'rows' },
-        step('🏦', 1, 'Enter your balances', 'What is in your wallet, bank and cards now', () => { location.hash = 'accounts'; }),
-        step('🎯', 2, 'Set monthly budgets', 'See what is left to spend each day', budgetDialog),
-        step('💱', 3, 'Check your currency', `Now set to ${C.CURRENCIES[s.currency]}`, () => { location.hash = 'settings'; }))),
-      h('p', { class: 'hint center' }, 'Everything is saved in this browser only. Nothing is sent online.')];
-    }
-    const m = C.monthSummary(s, view.month);
-    const spentBy = ranked(m, 'expense');
-    const recent = C.filterTx(s, { month: view.month }).slice(0, 6);
+    const b = C.budgetStatus(s, view.month, today());
+    return card('Budgets', b.budget > 0 && button('Edit', budgetDialog, 'quiet'),
+      b.items.length ? h('ul', { class: 'budgets' }, b.items.map((i) => {
+        const c = find(s.categories, i.id);
+        const left = i.budget - i.spent;
+        return h('li', null, tile(c.icon, c.color), h('div', null,
+          h('div', { class: 'between' }, h('span', { class: 'title' }, i.name),
+            h('span', { class: `num status${left < 0 ? ' bad' : ''}` }, left < 0 ? `⚠ Over by ${money(-left)}` : `${money(left)} left`)),
+          meter(i.spent, i.budget, `${i.name}: ${money(i.spent)} of ${money(i.budget)} spent`),
+          h('span', { class: 'sub' }, `${money(i.spent)} of ${money(i.budget)}`)));
+      })) : empty('🎯', 'Decide what each category can cost per month, and see what is left here.', 'Set budgets', budgetDialog));
+  }
+
+  const headlineCard = () => h('section', { class: 'card brand-card' },
+    headline(C.budgetStatus(S(), view.month, today()), C.monthSummary(S(), view.month)));
+
+  function summaryView() {
+    const m = C.monthSummary(S(), view.month);
     const compare = compareText(m);
-    const months = lastMonths(6);
-    return [band(monthNav(), headline(C.budgetStatus(s, view.month, today()), m)),
-      h('dl', { class: 'stats card' },
-        h('div', null, h('dt', null, 'Spent'), h('dd', { class: 'expense' }, money(m.spent)), compare && h('dd', { class: 'sub' }, compare)),
-        h('div', null, h('dt', null, 'Income'), h('dd', { class: 'income' }, money(m.income))),
-        h('div', null, h('dt', null, 'Difference'), h('dd', null, net(m.net)))),
-      favourites(),
-      friends(),
-      h('div', { class: 'columns' },
-        card('Where it went', h('a', { href: '#stats' }, 'See stats'), spentBy.length
-          ? [UI.donut(spentBy, m.spent, 'Spent', money), shareList(spentBy.slice(0, 4), m.spent, 'month')]
-          : empty('🌱', 'No spending this month.')),
-        h('div', { class: 'stack' },
-          card('Last six months', null, months.some((x) => x.income || x.spent) ? UI.incomeSpentChart(months, money) : empty('📊', 'Nothing to compare yet.')),
-          card('Latest entries', h('a', { href: '#entries', onclick: () => Object.assign(view, NO_FILTERS, { tab: 'daily', period: 'month' }) }, 'See all'),
-            recent.length ? h('ul', { class: 'rows' }, recent.map((t) => row(t, () => entryDialog({ existing: t }), `${t.date === today() ? 'Today' : fmt.short(t.date)} · ${describe(t).sub}`)))
-              : empty('🧾', 'No entries this month.', 'Add entry', () => entryDialog()))))];
+    const top = ranked(m, 'expense').slice(0, 5);
+    return [headlineCard(), friends(),
+      card('My spending', h('a', { href: '#stats' }, 'See stats'),
+        compare && h('p', { class: 'sub' }, `${compare}.`),
+        top.length ? shareList(top, m.spent, 'month') : empty('🌱', 'No spending this month.')),
+      budgetsCard()];
+  }
+
+  /** What a new user sees before the first entry. */
+  function firstSteps() {
+    const step = (emoji, color, title, text, run) => h('li', null, h('button', { type: 'button', class: 'row', onclick: run },
+      tile(emoji, color), h('span', { class: 'what wrap-text' }, h('span', { class: 'title' }, title), h('span', { class: 'sub' }, text)), icon('next')));
+    return card('Start here', null, h('ul', { class: 'rows' },
+      step('➕', 3, 'Add your first expense', 'Amount, OK, category, done', () => entryDialog()),
+      step('🏦', 1, 'Enter your balances', 'What is in your wallet, bank and cards now', () => { location.hash = 'accounts'; }),
+      step('🎯', 2, 'Set monthly budgets', 'See what is left to spend each day', budgetDialog)),
+    h('p', { class: 'hint after' }, 'Everything is saved on this device only. Nothing is sent online.'));
   }
 
   // ---------- entries ----------
   function dailyView() {
     const s = S();
-    const results = h('div', { class: 'card' });
+    const results = h('div', { class: 'days' });
     const month = { month: view.month, year: view.month.slice(0, 4), all: '' }[view.period];
     const filtered = () => view.type || view.categoryId || view.accountId || view.text;
 
@@ -208,14 +217,15 @@
       if (!items.length) {
         results.replaceChildren(filtered()
           ? empty('🔍', 'No entries match your filters.', 'Clear filters', () => { Object.assign(view, NO_FILTERS); render(); })
-          : empty('🧾', 'No entries here yet.', 'Add entry', () => entryDialog()));
+          : s.tx.length ? empty('🧾', 'No entries here yet.', 'Add entry', () => entryDialog()) : firstSteps());
         return;
       }
       const total = (type) => money(items.reduce((n, t) => n + (t.type === type ? t.amount : 0), 0));
+      const showCount = view.filters || filtered() || view.period !== 'month';
       results.replaceChildren(
-        h('div', { class: 'card-head' },
+        ...(showCount ? [h('div', { class: 'card flat card-head' },
           h('p', { class: 'sub' }, `${items.length} ${items.length === 1 ? 'entry' : 'entries'}${filtered() ? `: ${total('expense')} spent, ${total('income')} income` : ''}`),
-          button('Export CSV', () => download(`money-${month || 'all'}.csv`, `\uFEFF${C.toCSV(s, items)}`, 'text/csv'), 'quiet')),
+          button('Export CSV', () => download(`money-${month || 'all'}.csv`, `\uFEFF${C.toCSV(s, items)}`, 'text/csv'), 'quiet'))] : []),
         ...byDay(items.slice(0, view.limit), view.period !== 'month'),
         ...(items.length > view.limit ? [button('Show more', () => { view.limit += 200; draw(); }, 'more')] : []));
     }
@@ -226,12 +236,14 @@
     });
     const group = (type) => s.categories.filter((c) => c.type === type).map((c) => [c.id, `${c.icon} ${c.name}`]);
     draw();
-    return [h('div', { class: 'filters' },
+    const owed = C.owedBy(s, today());
+    return [(view.filters || filtered() || view.period !== 'month') && h('div', { class: 'filters' },
       h('div', { class: 'search' }, icon('search'), h('input', { type: 'search', placeholder: 'Search notes, categories, amounts', 'aria-label': 'Search entries', 'data-keep': 'text', value: view.text, oninput: (e) => { view.text = e.target.value; view.limit = 100; draw(); } })),
       select([['month', fmt.month(view.month)], ['year', `All of ${view.month.slice(0, 4)}`], ['all', 'All time']], view.period, { 'aria-label': 'Period', 'data-keep': 'period', onchange: (e) => { view.period = e.target.value; render(); } }),
       filter('type', 'All types', Object.entries(TYPE_LABEL)),
       filter('categoryId', 'All categories', [...group('expense'), ...group('income')]),
-      filter('accountId', 'All accounts', s.accounts.map((a) => [a.id, a.name]))), results];
+      filter('accountId', 'All accounts', s.accounts.map((a) => [a.id, a.name]))),
+    owed > 0 && button([h('span', null, '👥 Friends owe you'), h('span', { class: 'num' }, money(owed), icon('next'))], () => { view.tab = 'summary'; render(); scrollTo(0, 0); }, 'owed'), results];
   }
 
   function dayDialog(date) {
@@ -245,8 +257,8 @@
     const days = C.dayTotals(S(), view.month);
     const [y, mo] = view.month.split('-').map(Number);
     const blanks = C.weekday(`${view.month}-01`);
-    const short = (n) => money(n, { compact: n >= 1e7 }).replace(/^[^\d]+/, '');
-    return h('div', { class: 'card calendar' },
+    const short = (n) => money(Math.round(n / 100) * 100, { compact: n >= 1e7 }).replace(/^[^\d]+/, '');
+    return h('div', { class: 'card flat calendar' },
       ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => h('span', { class: 'dow', 'aria-hidden': 'true' }, d)),
       Array.from({ length: C.daysInMonth(y, mo) }, (_, i) => {
         const date = `${view.month}-${String(i + 1).padStart(2, '0')}`;
@@ -259,32 +271,41 @@
       }));
   }
 
-  const totalRows = (items) => h('div', { class: 'card' }, h('ul', { class: 'rows' }, items.map(({ label, sub, now, onclick, ...m }) =>
-    h('li', null, h('button', { type: 'button', class: `row${now ? ' now' : ''}`, onclick },
+  const totalRows = (items) => h('div', { class: 'card flat' }, h('ul', { class: 'rows' }, items.map(({ label, sub, week, now, onclick, ...m }) =>
+    h('li', null, h('button', { type: 'button', class: `row${now ? ' now' : ''}${week ? ' week' : ''}`, onclick },
       h('span', { class: 'what' }, h('span', { class: 'title' }, label), sub && h('span', { class: 'sub' }, sub)), inOut(m))))));
 
   const openMonth = (month) => () => { Object.assign(view, NO_FILTERS, { month, tab: 'daily', period: 'month' }); render(); };
 
-  function weeklyView() {
-    return totalRows(C.weeksOf(S(), view.month).map((w, i) => ({
-      ...w, label: `Week ${i + 1}`, sub: w.start === w.end ? fmt.short(w.start) : `${fmt.short(w.start)} to ${fmt.short(w.end)}`,
-      now: today() >= w.start && today() <= w.end, onclick: openMonth(view.month),
-    })));
-  }
-
+  /** Newest month first. The chosen month also shows its weeks. */
   function monthlyView() {
     const year = view.month.slice(0, 4);
-    return totalRows(Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
-      .map((month) => ({ ...C.monthSummary(S(), month), label: fmt.month(month), now: month === thisMonth(), onclick: openMonth(month) })));
+    return totalRows(Array.from({ length: 12 }, (_, i) => `${year}-${String(12 - i).padStart(2, '0')}`)
+      .map((month) => ({ ...C.monthSummary(S(), month), month }))
+      .filter((m) => m.month <= thisMonth() || m.month === view.month || m.count)
+      .flatMap((m) => [
+        { ...m, label: fmt.month(m.month).split(' ')[0], now: m.month === thisMonth(), onclick: openMonth(m.month) },
+        ...(m.month !== view.month ? [] : C.weeksOf(S(), m.month).filter((w) => w.start <= today() || w.income || w.spent).reverse().map((w) => ({
+          ...w, week: true, label: w.start === w.end ? fmt.short(w.start) : `${fmt.short(w.start)} – ${fmt.short(w.end)}`, onclick: openMonth(m.month),
+        }))),
+      ]));
   }
 
   function entries() {
     const byYear = view.tab === 'monthly' || (view.tab === 'daily' && view.period === 'year');
-    const body = { daily: dailyView, calendar: calendarView, weekly: weeklyView, monthly: monthlyView }[view.tab]();
+    const body = { daily: dailyView, calendar: calendarView, monthly: monthlyView, summary: summaryView }[view.tab]();
     const allTime = view.tab === 'daily' && view.period === 'all';
-    return [band(allTime ? h('div', { class: 'month-nav' }, h('h1', null, 'All time')) : monthNav(byYear),
-      totals(C.monthSummary(S(), allTime ? '' : byYear ? view.month.slice(0, 4) : view.month)),
-      segmented('View', [['daily', 'Daily'], ['calendar', 'Calendar'], ['weekly', 'Weekly'], ['monthly', 'Monthly']], view.tab, (v) => { view.tab = v; render(); })), body];
+    const search = (focus) => () => {
+      const close = view.tab === 'daily' && view.filters;
+      if (close) Object.assign(view, NO_FILTERS, { period: 'month' }); else Object.assign(view, { tab: 'daily', filters: true });
+      render();
+      if (focus && !close) main.querySelector('input[type=search]').focus();
+    };
+    const left = roundButton('search', 'Search', search(true), { 'data-keep': 'search' });
+    const right = [roundButton('star', 'Favourites', favourites), roundButton('filter', 'Filter', search(false), { 'aria-expanded': String(view.tab === 'daily' && view.filters), 'data-keep': 'filter' })];
+    return [[band(allTime ? bar(left, h('h1', null, 'All time'), right) : monthNav(byYear, left, right),
+      tabs('View', [['daily', 'Daily'], ['calendar', 'Calendar'], ['monthly', 'Monthly'], ['summary', 'Summary']], view.tab, (v) => { view.tab = v; render(); })),
+    monthStrip(C.monthSummary(S(), allTime ? '' : byYear ? view.month.slice(0, 4) : view.month))], body];
   }
 
   // ---------- stats ----------
@@ -294,10 +315,8 @@
     const items = ranked(m, view.statType);
     const total = view.statType === 'expense' ? m.spent : m.income;
     const months = lastMonths(6);
-    return [band(monthNav(byYear), totals(m),
-      h('div', { class: 'two-seg' },
-        segmented('Show', [['expense', 'Spending'], ['income', 'Income']], view.statType, (v) => { view.statType = v; render(); }),
-        segmented('Period', [['month', 'Month'], ['year', 'Year']], view.statPeriod, (v) => { view.statPeriod = v; render(); }))),
+    return [band(monthNav(byYear, null, button(byYear ? 'Year' : 'Month', () => { view.statPeriod = byYear ? 'month' : 'year'; render(); }, 'on-band', { 'aria-label': `Showing one ${view.statPeriod}. Switch to one ${byYear ? 'month' : 'year'}`, 'data-keep': 'span' })),
+      tabs('Show', [['income', `Income ${money(m.income)}`], ['expense', `Expenses ${money(m.spent)}`]], view.statType, (v) => { view.statType = v; render(); })),
     card('By category', null, items.length
       ? h('div', { class: 'split' }, UI.donut(items, total, view.statType === 'expense' ? 'Spent' : 'Income', money), shareList(items, total, view.statPeriod))
       : empty('📊', `No ${view.statType === 'expense' ? 'spending' : 'income'} in ${byYear ? view.month.slice(0, 4) : fmt.month(view.month)}.`)),
@@ -307,19 +326,9 @@
   // ---------- plan ----------
   function plan() {
     const s = S();
-    const b = C.budgetStatus(s, view.month, today());
     const rules = s.rules.map((r) => ({ ...r, next: C.nextDate(r) })).sort((x, y) => x.next.localeCompare(y.next));
-    return [band(monthNav(), headline(b, C.monthSummary(s, view.month))),
-      card('Budgets', b.budget > 0 && button('Edit budgets', budgetDialog, 'quiet'),
-        b.items.length ? h('ul', { class: 'budgets' }, b.items.map((i) => {
-          const c = find(s.categories, i.id);
-          const left = i.budget - i.spent;
-          return h('li', null, tile(c.icon, c.color), h('div', null,
-            h('div', { class: 'between' }, h('span', { class: 'title' }, i.name),
-              h('span', { class: `num status${left < 0 ? ' bad' : ''}` }, left < 0 ? `⚠ Over by ${money(-left)}` : `${money(left)} left`)),
-            meter(i.spent, i.budget, `${i.name}: ${money(i.spent)} of ${money(i.budget)} spent`),
-            h('span', { class: 'sub' }, `${money(i.spent)} of ${money(i.budget)}`)));
-        })) : empty('🎯', 'Decide what each category can cost per month, and see what is left here.', 'Set budgets', budgetDialog)),
+    return [band(monthNav(false, h('a', { class: 'round', href: '#settings', 'aria-label': 'Back to More' }, icon('prev')))),
+      headlineCard(), budgetsCard(),
       card('Repeating entries', null, rules.length
         ? h('ul', { class: 'rows' }, rules.map((r) => row(r, () => entryDialog({ existing: r, mode: 'rule' }), `${FREQ_LABEL[r.freq]}, next on ${fmt.full(r.next)}`)))
         : empty('🔁', 'Rent, salary and subscriptions can add themselves. Add an entry and choose how often it repeats.', 'Add entry', () => entryDialog()))];
@@ -335,17 +344,18 @@
     const own = sum(values.filter((v) => v > 0)) + friendsOwe;
     const owe = Math.abs(sum(values.filter((v) => v < 0)));
     const kindColor = { cash: 6, bank: 1, card: 2, ewallet: 3, savings: 5, investment: 7, loan: 8 };
-    return [band(h('h1', null, 'Accounts'), h('p', { class: 'hero-label' }, 'Total today'), h('p', { class: 'hero-num' }, net(own - owe)),
-      h('dl', { class: 'totals' }, h('div', null, h('dt', null, 'You have'), h('dd', null, money(own))), h('div', null, h('dt', null, 'You owe'), h('dd', null, money(owe))),
-      friendsOwe > 0 && h('div', null, h('dt', null, 'Friends owe you (included)'), h('dd', null, money(friendsOwe))))),
-    friends(), h('div', { class: 'columns' },
-      card('Your accounts', button('Add account', () => accountDialog(), 'quiet'),
-        h('ul', { class: 'rows' }, s.accounts.map((a) => h('li', null, h('button', { type: 'button', class: 'row', onclick: () => accountDialog(a) },
-          tile(C.ACCOUNT_KINDS[a.kind][0], kindColor[a.kind]),
-          h('span', { class: 'what' }, h('span', { class: 'title' }, a.name), h('span', { class: 'sub' }, C.ACCOUNT_KINDS[a.kind][1])),
-          h('span', { class: `num${bal[a.id] < 0 ? ' expense' : ''}` }, net(bal[a.id])))))),
-        s.accounts.length > 1 && button('Move money between accounts', () => entryDialog({ type: 'transfer' }), 'more')),
-      card('Total over twelve months', null, UI.balanceChart(C.balanceTrend(s, today()), (n, o) => (n < 0 ? '−' : '') + money(Math.abs(n), o))))];
+    const signedMoney = (n) => h('span', { class: `num${n < 0 ? ' expense' : n > 0 ? ' income' : ' zero'}` }, net(n));
+    const seeEntries = (a) => () => { Object.assign(view, NO_FILTERS, { tab: 'daily', period: 'all', accountId: a.id, filters: true }); location.hash = 'entries'; };
+    const groups = Object.entries(C.ACCOUNT_KINDS).map(([kind, [emoji, label]]) => ({ kind, emoji, label, list: s.accounts.filter((a) => a.kind === kind) })).filter((g) => g.list.length);
+    return [[band(bar(null, h('h1', null, 'Accounts'), roundButton('plus', 'Add account', () => accountDialog()))),
+      strip([['I have', money(own), 'income'], ['I owe', money(owe), 'expense'], ['Total', net(own - owe)]])],
+    h('div', { class: 'days' }, groups.map((g) => h('section', { class: 'card flat group' },
+      h('h2', null, h('span', null, g.label), signedMoney(sum(g.list.map((a) => bal[a.id])))),
+      h('ul', { class: 'rows' }, g.list.map((a) => h('li', null, h('button', { type: 'button', class: 'row', onclick: () => accountDialog(a, seeEntries(a)) },
+        tile(g.emoji, kindColor[g.kind]), h('span', { class: 'what' }, h('span', { class: 'title' }, a.name)), signedMoney(bal[a.id])))))))),
+    friends(),
+    s.accounts.length > 1 && button('Move money between accounts', () => entryDialog({ type: 'transfer' })),
+    card('Total over twelve months', null, UI.balanceChart(C.balanceTrend(s, today()), (n, o) => (n < 0 ? '−' : '') + money(Math.abs(n), o)))];
   }
 
   // ---------- settings ----------
@@ -409,7 +419,8 @@
         h('span', { class: 'sub' }, s.tx.length ? `From ${fmt.full(first)}. Every change saves by itself.` : 'Every entry you add saves by itself.'))),
       h('div', { class: 'buttons' },
         button('See all entries', () => { Object.assign(view, NO_FILTERS, { tab: 'daily', period: 'all' }); location.hash = 'entries'; }, 'primary'),
-        button('Earlier versions', earlierVersions), button('Download backup', backup), button('Restore backup', () => picker.click()), picker),
+        button('Earlier versions', earlierVersions), button('Download backup', backup), button('Restore backup', () => picker.click()),
+        s.tx.length > 0 && button('Export for Excel', () => download('money-all.csv', `\uFEFF${C.toCSV(s, C.filterTx(s))}`, 'text/csv')), picker),
       h('p', { class: 'hint after' }, 'Your data is on this device only. Uninstalling the app or clearing browser data deletes it, so download a backup now and then and keep it somewhere else.'));
   }
 
@@ -418,11 +429,29 @@
     return card('Install the app', null,
       h('p', null, 'Put Money Manager on your home screen. It opens full screen and works without internet.'),
       Install.ready ? button('Install', () => Install.run(), 'primary')
-        : h('p', { class: 'hint' }, Install.isApple ? 'On iPhone or iPad: open this page in Safari, tap the Share button, then Add to Home Screen.'
+        : h('p', { class: 'hint' }, Install.isApple ? 'On iPhone or iPad: open this page in Safari and tap the Share button (it may be inside the ••• menu, or press and hold the address). Then tap Add to Home Screen.'
           : 'On Android: open this page in Chrome, tap the three-dot menu, then Add to Home screen or Install app.'));
   }
 
   function settings() {
+    const s = S();
+    const item = (emoji, color, title, sub, go) => h('li', null, h(typeof go === 'string' ? 'a' : 'button',
+      { class: 'row', ...(typeof go === 'string' ? { href: go } : { type: 'button', onclick: go }) },
+      tile(emoji, color), h('span', { class: 'what' }, h('span', { class: 'title' }, title), h('span', { class: 'sub' }, sub)), icon('next')));
+    const owed = C.owedBy(s, today());
+    const group = (title, ...items) => h('section', { class: 'card flat group' }, h('h2', null, title), h('ul', { class: 'rows' }, items));
+    return [band(bar(null, h('h1', null, 'More'))), installCard(), h('div', { class: 'days' },
+      group('Entries',
+        item('👥', 7, 'Friends who owe me', owed ? money(owed) : 'Nobody right now', () => { Object.assign(view, NO_FILTERS, { tab: 'summary', period: 'month' }); location.hash = 'entries'; }),
+        item('🎯', 2, 'Budgets and repeating entries', `${s.categories.filter((c) => c.budget > 0).length} budgets, ${s.rules.length} repeating`, '#plan'),
+        item('⭐', 4, 'Favourites', 'Add things you buy often in one tap', favourites),
+        item('🏷️', 5, 'Categories', 'Names, icons and colours', '#categories')),
+      group('App',
+        item('🗂️', 6, 'Backup and my data', s.tx.length ? `${count(s.tx.length)} saved` : 'Nothing saved yet', '#data'),
+        item('🎨', 1, 'Currency and style', `${C.CURRENCIES[s.currency]}, light or dark, app colour`, '#look')))];
+  }
+
+  function look() {
     const s = S();
     const currency = field('Currency', select(Object.entries(C.CURRENCIES).map(([k, v]) => [k, `${v} (${k})`]), s.currency, {
       'data-keep': 'currency', onchange: (e) => attempt(() => Store.commit((st) => { st.currency = e.target.value; }), 'Currency changed.'),
@@ -433,15 +462,23 @@
       h('div', { class: 'color-pick' }, Object.entries(Store.COLORS).map(([name, value]) => h('label', null,
         h('input', { type: 'radio', name: 'app-colour', checked: document.documentElement.dataset.color === name, onchange: () => Store.setColor(name) }),
         h('span', { style: { '--dot': value } }, { navy: 'Dark blue', blue: 'Bright blue' }[name] || name[0].toUpperCase() + name.slice(1))))));
-    const picker = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: (e) => { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ''; } });
+    return [subPage('Currency and style'), card(null, null, h('div', { class: 'pair roomy' }, currency, theme), colours)];
+  }
+
+  function categories() {
+    const s = S();
     const list = (type) => h('div', { class: 'chips' }, s.categories.filter((c) => c.type === type)
       .map((c) => h('button', { type: 'button', class: 'chip', onclick: () => categoryDialog(c) }, tile(c.icon, c.color), c.name)));
-    return [band(h('h1', null, 'Settings')),
+    return [subPage('Categories'),
+      card('Expenses', button('Add category', () => categoryDialog(), 'quiet'), list('expense')),
+      card('Income', null, list('income'))];
+  }
+
+  function data() {
+    const s = S();
+    const picker = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: (e) => { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ''; } });
+    return [subPage('Backup and my data'),
       dataCard(picker),
-      installCard(),
-      card('General', null, h('div', { class: 'pair roomy' }, currency, theme), colours),
-      card('Categories', button('Add category', () => categoryDialog(), 'quiet'),
-        h('p', { class: 'label' }, 'Spending'), list('expense'), h('p', { class: 'label' }, 'Income'), list('income')),
       card('Erase everything', null, h('p', null, 'Deletes all entries, photos, earlier versions, budgets, accounts and categories from this app.'),
         button('Erase everything', () => dialog('Erase everything?', h('p', null, `This deletes ${s.tx.length} entries, their photos and all your settings. It can't be undone, so download a backup first if you may want them again.`), {
           save: 'Erase everything', danger: true,
@@ -454,8 +491,8 @@
   }
 
   // ---------- page ----------
-  const pages = { overview: home, entries, stats, plan, accounts, settings };
-  const currentPage = () => (Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
+  const pages = { entries, stats, plan, accounts, settings, look, categories, data };
+  const currentPage = () => (Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'entries');
 
   function render() {
     // Keep keyboard focus on the same control after redrawing.
@@ -463,16 +500,16 @@
     const page = currentPage();
     UI.hideTip();
     const [top, ...body] = pages[page]();
-    main.replaceChildren(top, h('div', { class: 'wrap content' },
+    main.replaceChildren(...[top].flat(), h('div', { class: 'wrap content' },
       Store.problem && h('p', { class: 'problem', role: 'alert' }, Store.problem), body));
     for (const a of document.querySelectorAll('nav a')) {
-      if (a.hash === `#${page}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      const inMore = a.hash === '#settings' && ['look', 'categories', 'data'].includes(page);
+      if (a.hash === `#${page}` || inMore) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     }
     if (keep) main.querySelector(`[data-keep="${keep}"]`)?.focus();
   }
 
   for (const a of document.querySelectorAll('nav a')) a.prepend(icon(a.hash.slice(1)));
-  document.getElementById('gear').append(icon('settings'));
   const add = document.getElementById('add');
   add.prepend(icon('plus'));
   add.addEventListener('click', () => entryDialog());

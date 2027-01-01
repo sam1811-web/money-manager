@@ -15,8 +15,8 @@
   const amountInput = (value) => h('input', { type: 'text', inputmode: C.decimalsFor(S().currency) ? 'decimal' : 'numeric', autocomplete: 'off', value });
   const amountError = () => (C.decimalsFor(S().currency) ? 'Enter an amount, such as 12.50.' : 'Enter a whole amount, such as 1200.');
 
-  /** Buttons for typing an amount or a sum on a phone. */
-  function keypad(input) {
+  /** Number pad for typing an amount or a sum. `ok` runs when the amount is finished. */
+  function keypad(input, ok) {
     const press = (key) => {
       if (key === '⌫') input.value = input.value.slice(0, -1);
       else if (key === '=') {
@@ -25,10 +25,10 @@
       } else input.value += key;
       input.dispatchEvent(new Event('input'));
     };
-    const last = C.decimalsFor(S().currency) ? '.' : '00';
-    const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '-', last, '0', '⌫', '+'];
-    const names = { '⌫': 'Delete last digit', '÷': 'Divide', '×': 'Multiply', '-': 'Minus', '+': 'Plus' };
-    return h('div', { class: 'keypad' }, keys.map((k) => h('button', { type: 'button', class: /[÷×\-+]/.test(k) ? 'op' : '', 'aria-label': names[k], onclick: () => press(k) }, k)));
+    const keys = ['+', '-', '×', '÷', '7', '8', '9', '=', '4', '5', '6', C.decimalsFor(S().currency) ? '.' : '000', '1', '2', '3', '⌫', '00', '0'];
+    const names = { '⌫': 'Delete last digit', '÷': 'Divide', '×': 'Multiply', '-': 'Minus', '+': 'Plus', '=': 'Work out' };
+    return h('div', { class: 'keypad' }, keys.map((k) => h('button', { type: 'button', class: /^[\d.]/.test(k) ? '' : 'op', 'aria-label': names[k], onclick: () => press(k) }, k)),
+      h('button', { type: 'button', class: 'primary ok', onclick: ok }, 'OK'));
   }
 
   function photoField(entry) {
@@ -71,7 +71,7 @@
     if (people.every((p, i) => p.amount === equal[i])) people.forEach((p) => { if (!p.paidOn) p.amount = null; });
 
     const toggle = h('input', { type: 'checkbox', checked: people.length > 0, onchange: () => { body.hidden = !toggle.checked; ontoggle(); if (toggle.checked) name.focus(); } });
-    const name = h('input', { type: 'text', maxlength: 40, autocomplete: 'off', placeholder: 'Name, or several: Aiko, Ken', 'aria-label': "Friend's name",
+    const name = h('input', { type: 'text', maxlength: 40, autocomplete: 'off', placeholder: 'Name, or several: Asha, Ravi', 'aria-label': "Friend's name",
       onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(name.value); } } });
     const recent = h('div', { class: 'chips' });
     const rows = h('ul', { class: 'split-rows' });
@@ -79,7 +79,7 @@
     const error = h('p', { class: 'hint error', role: 'alert' });
     const body = h('div', { class: 'split-body', hidden: !people.length },
       h('div', { class: 'split-add' }, name, h('button', { type: 'button', onclick: () => { add(name.value); name.focus(); } }, 'Add')),
-      recent, rows, h('p', { class: 'between split-mine' }, h('span', null, 'Your share'), mine), error);
+      recent, rows, h('p', { class: 'between split-mine' }, h('span', null, 'My share (my expense)'), mine), error);
 
     function add(text) {
       for (const part of text.split(/[,、，]/)) {
@@ -121,7 +121,7 @@
     }
     draw();
 
-    const el = h('div', { class: 'split-box' }, h('label', { class: 'check' }, toggle, h('span', null, 'Split with friends (I paid for everyone)')), body);
+    const el = h('div', { class: 'split-box' }, h('label', { class: 'check' }, toggle, h('span', { class: 'what wrap-text' }, h('span', { class: 'title' }, 'Split with friends'), h('span', { class: 'sub' }, 'You paid for everyone. Only your share counts as your expense.'))), body);
     el.refresh = refresh;
     el.active = () => toggle.checked;
     /** Returns { mine, split }, or null after showing what is wrong. */
@@ -186,9 +186,12 @@
     let type = existing?.type || startType || 'expense';
     const picked = { expense: '', income: '', [type]: existing?.categoryId || '' };
 
-    const amount = field(`Amount (${s.currency})`, amountInput(existing ? C.amountForInput(existing.amount + C.friendsPart(existing), s.currency) : ''));
+    const phone = matchMedia('(max-width: 700px), (pointer: coarse)').matches;
+    const line = (...args) => { const el = field(...args); el.classList.add('line'); return el; };
+    const pick = (name) => line({ category: 'Category', account: 'Account', toAccount: 'To' }[name], h('button', { type: 'button', class: 'pick', onclick: () => open(name) }));
+
+    const amount = line('Amount', amountInput(existing ? C.amountForInput(existing.amount + C.friendsPart(existing), s.currency) : ''));
     amount.classList.add('amount');
-    const phone = matchMedia('(max-width: 700px)').matches;
     if (phone) amount.control.setAttribute('inputmode', 'none'); // use our keypad, not the phone's
     amount.control.addEventListener('input', () => {
       amount.control.setAttribute('aria-invalid', 'false');
@@ -196,41 +199,77 @@
       amount.hint(value === null ? '' : `= ${money(value)}`);
       split?.refresh();
     });
+    amount.control.addEventListener('focus', () => { if (phone) open('amount'); });
+    amount.control.addEventListener('click', () => { if (phone) open('amount'); });
+    amount.control.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !existing) { e.preventDefault(); amountDone(); } });
 
-    const grid = h('div', { class: 'cat-grid' });
-    const categoryError = h('p', { class: 'hint error', role: 'alert' });
-    const category = h('fieldset', { class: 'field' }, h('legend', null, 'Category'), grid, categoryError);
-    const accountOptions = s.accounts.map((a) => [a.id, `${C.ACCOUNT_KINDS[a.kind][0]} ${a.name}`]);
-    const account = field('Account', select(accountOptions, existing?.accountId || last?.accountId));
-    const toAccount = field('To account', select(accountOptions, existing?.toAccountId
-      || s.accounts.find((a) => a.id !== account.control.value)?.id));
-    const date = field(isRule ? 'Starts on' : 'Date', h('input', { type: 'date', value: (isRule ? existing.start : existing?.date) || startDate || today() }));
-    const notes = [...new Set(s.tx.slice(-500).reverse().map((t) => t.note).filter(Boolean))].slice(0, 60);
-    const note = field('Note', h('input', { type: 'text', maxlength: 200, autocomplete: 'off', list: 'past-notes', value: existing?.note || '' }));
-    note.append(h('datalist', { id: 'past-notes' }, notes.map((n) => h('option', { value: n }))));
-    const repeat = field('Repeat', select([...(isRule ? [] : [['', 'Does not repeat']]), ...Object.entries(FREQ_LABEL)], existing?.freq || ''));
+    const category = pick('category');
+    const account = pick('account');
+    const toAccount = pick('toAccount');
+    const accounts = { account: existing?.accountId || (s.accounts.find((a) => a.id === last?.accountId) || s.accounts[0]).id };
+    accounts.toAccount = existing?.toAccountId || s.accounts.find((a) => a.id !== accounts.account)?.id || accounts.account;
+
+    const repeat = select([...(isRule ? [] : [['', 'Just once']]), ...Object.entries(FREQ_LABEL)], existing?.freq || '', { 'aria-label': 'Repeat' });
     const showRepeat = isRule || (isEntry && !existing);
+    const date = line(isRule ? 'Starts on' : 'Date', h('input', { type: 'date', value: (isRule ? existing.start : existing?.date) || startDate || today() }));
+    if (showRepeat) date.control.after(repeat);
+    const notes = [...new Set(s.tx.slice(-500).reverse().map((t) => t.note).filter(Boolean))].slice(0, 60);
+    const note = line('Note', h('input', { type: 'text', maxlength: 200, autocomplete: 'off', list: 'past-notes', value: existing?.note || '' }));
+    note.append(h('datalist', { id: 'past-notes' }, notes.map((n) => h('option', { value: n }))));
     const photo = isEntry && photoField(existing);
     const star = h('input', { type: 'checkbox' });
     const starRow = isEntry && h('label', { class: 'check' }, star, h('span', null, 'Also save as a favourite, to add it with one tap'));
-    const split = isEntry && splitField(existing, () => C.evaluate(amount.control.value, s.currency), () => sync());
+    const split = isEntry && splitField(existing, () => C.evaluate(amount.control.value, s.currency), () => { open(''); sync(); });
     const splitting = () => Boolean(split && type === 'expense' && split.active());
+
+    // The lower part of the form: the number pad, or the choices for the row that was tapped.
+    const panel = h('div', { class: 'panel', hidden: true });
+    const rows = { amount, category, account, toAccount };
+    let dlg;
+    function open(name) {
+      for (const [key, el] of Object.entries(rows)) el.classList.toggle('active', key === name);
+      panel.hidden = !name;
+      dlg?.classList.toggle('picking', Boolean(name));
+      if (!name) { panel.replaceChildren(); return; }
+      const choice = (item, emoji, color, chosen, run) => h('button', { type: 'button', class: 'cat', 'aria-pressed': String(chosen), style: { '--tile': UI.color(color) },
+        onclick: () => { run(); rows[name].error(''); sync(); open(''); } }, tile(emoji, color), h('span', { class: 'cat-name' }, item.name));
+      const body = name === 'amount' ? keypad(amount.control, amountDone) : h('div', { class: 'cat-grid' }, name === 'category'
+        ? s.categories.filter((c) => c.type === type).map((c) => choice(c, c.icon, c.color, picked[type] === c.id, () => { picked[type] = c.id; }))
+        : s.accounts.map((a) => choice(a, C.ACCOUNT_KINDS[a.kind][0], 1, accounts[name] === a.id, () => { accounts[name] = a.id; })));
+      panel.replaceChildren(h('div', { class: 'panel-head' }, h('span', null, rows[name].querySelector('label').textContent),
+        h('button', { type: 'button', class: 'round', 'aria-label': 'Close choices', onclick: () => open('') }, icon('close'))), body);
+    }
+
+    /** OK on the number pad: finish the sum and move on to what is still missing. */
+    function amountDone() {
+      const value = C.evaluate(amount.control.value, s.currency);
+      if (!amount.error(value > 0 ? '' : amountError())) return;
+      amount.control.value = C.amountForInput(value, s.currency);
+      split?.refresh();
+      const missing = type !== 'transfer' && !picked[type];
+      if (missing && !phone) category.control.focus();
+      open(missing ? 'category' : '');
+    }
 
     function sync() {
       const transfer = type === 'transfer';
       category.hidden = transfer;
       toAccount.hidden = !transfer;
-      account.querySelector('label').textContent = transfer ? 'From account' : 'Account';
+      account.querySelector('label').textContent = transfer ? 'From' : 'Account';
+      amount.dataset.type = type;
       if (split) {
         // A shared bill is a one-off, so it can't repeat or be a favourite.
         split.hidden = type !== 'expense';
         starRow.hidden = repeat.hidden = splitting();
-        amount.querySelector('label').textContent = splitting() ? `Total you paid (${s.currency})` : `Amount (${s.currency})`;
+        amount.querySelector('label').textContent = splitting() ? 'Total paid' : 'Amount';
       }
-      categoryError.textContent = '';
-      grid.replaceChildren(...s.categories.filter((c) => c.type === type).map((c) => h('label', { class: 'cat', style: { '--tile': UI.color(c.color) } },
-        h('input', { type: 'radio', name: 'category', value: c.id, checked: picked[type] === c.id, onchange: () => { picked[type] = c.id; categoryError.textContent = ''; } }),
-        tile(c.icon, c.color), h('span', { class: 'cat-name' }, c.name))));
+      const chosen = s.categories.find((c) => c.id === picked[type]);
+      category.control.textContent = chosen ? `${chosen.icon} ${chosen.name}` : 'Choose';
+      category.control.classList.toggle('unset', !chosen);
+      for (const key of ['account', 'toAccount']) {
+        const a = s.accounts.find((x) => x.id === accounts[key]);
+        rows[key].control.textContent = `${C.ACCOUNT_KINDS[a.kind][0]} ${a.name}`;
+      }
     }
     sync();
 
@@ -238,14 +277,14 @@
       const value = C.evaluate(amount.control.value, s.currency);
       if (!amount.error(value > 0 ? '' : amountError())) return false;
       if (type !== 'transfer' && !picked[type]) {
-        categoryError.textContent = 'Choose a category.';
-        grid.querySelector('input')?.focus();
+        category.error('Choose a category.');
+        open('category');
         return false;
       }
-      if (type === 'transfer' && !toAccount.error(toAccount.control.value === account.control.value ? 'Choose two different accounts.' : '')) return false;
+      if (type === 'transfer' && !toAccount.error(accounts.toAccount === accounts.account ? 'Choose two different accounts.' : '')) return false;
       const day = date.control.value;
       if (!isFavorite && !date.error(C.isDate(day) ? '' : 'Enter a date.')) return false;
-      const freq = showRepeat && !splitting() ? repeat.control.value : '';
+      const freq = showRepeat && !splitting() ? repeat.value : '';
       if (freq && day !== existing?.start && day < `${C.addMonths(C.monthOf(today()), -12)}-01`
         && !date.error('Repeating entries can start up to a year ago.')) return false;
 
@@ -254,8 +293,8 @@
       if (shared.split?.some((p) => p.paidOn && p.paidOn < day) && !date.error('A friend paid this back before that date.')) return false;
 
       const entry = {
-        type, amount: shared.mine, accountId: account.control.value, note: note.control.value.trim(),
-        ...(type === 'transfer' ? { toAccountId: toAccount.control.value } : { categoryId: picked[type] }),
+        type, amount: shared.mine, accountId: accounts.account, note: note.control.value.trim(),
+        ...(type === 'transfer' ? { toAccountId: accounts.toAccount } : { categoryId: picked[type] }),
       };
       const id = existing?.id || C.newId();
       let message = isFavorite ? 'Favourite saved.' : shared.split
@@ -282,13 +321,16 @@
     }
 
     const key = { rule: 'rules', favorite: 'favorites', entry: 'tx' }[mode];
-    dialog(isRule ? 'Edit repeating entry' : isFavorite ? 'Edit favourite' : existing ? 'Edit entry' : 'Add entry', [
-      segmented('Type', Object.entries(TYPE_LABEL), type, (v) => { type = v; sync(); }),
-      amount, phone ? keypad(amount.control) : !existing && h('p', { class: 'hint tight' }, 'You can type a sum, such as 1200+350.'),
-      category, split,
-      h('div', { class: 'pair' }, account, toAccount, !isFavorite && date, showRepeat && repeat), note, photo,
-      starRow,
+    dlg = dialog(isRule ? 'Edit repeating entry' : isFavorite ? 'Edit favourite' : existing ? 'Edit entry' : 'Add entry', [
+      segmented('Type', [['income', 'Income'], ['expense', 'Expense'], ['transfer', 'Transfer']], type, (v) => {
+        type = v;
+        sync();
+        if (category.classList.contains('active')) open(type === 'transfer' ? '' : 'category');
+      }),
+      h('div', { class: 'lines' }, !isFavorite && date, amount, category, account, toAccount, note),
+      split, photo, starRow,
     ], {
+      cls: 'entry', panel,
       onsave: save,
       also: isEntry && !existing && { label: 'Save and add another', run: () => entryDialog({ date: date.control.value, type }) },
       remove: existing && {
@@ -297,7 +339,16 @@
           isRule ? 'Repeating entry deleted. Entries already added were kept.' : isFavorite ? 'Favourite deleted.' : 'Entry deleted.', true),
       },
     });
-    amount.control.focus();
+    if (phone) {
+      // Typing elsewhere needs the room that the number pad takes.
+      dlg.querySelector('.dialog-body').addEventListener('focusin', (e) => {
+        if (e.target !== amount.control && e.target.matches('input:not([type=radio]), select')) open('');
+      });
+    }
+    if (!existing) {
+      amount.control.focus();
+      open(phone ? 'amount' : 'category');
+    }
   }
 
   function nameField(list, existing, ofType) {
@@ -310,13 +361,14 @@
     return el;
   }
 
-  function accountDialog(existing) {
+  function accountDialog(existing, seeEntries) {
     const name = nameField(S().accounts, existing);
     const kind = field('Kind', select(Object.entries(C.ACCOUNT_KINDS).map(([k, [emoji, label]]) => [k, `${emoji} ${label}`]), existing?.kind || 'bank'));
     const opening = field('Starting balance', amountInput(C.amountForInput(existing?.opening || 0, S().currency)),
       'What it held before your first entry. Use a minus sign for money you owe, such as on a card or loan.');
     opening.control.setAttribute('inputmode', 'text'); // number pads often have no minus sign
-    dialog(existing ? 'Edit account' : 'Add account', [h('div', { class: 'pair' }, name, kind), opening], {
+    const dlg = dialog(existing ? 'Edit account' : 'Add account', [seeEntries && h('button', { type: 'button', onclick: () => { dlg.close_(); seeEntries(); } }, 'See its entries'),
+      h('div', { class: 'pair' }, name, kind), opening], {
       onsave() {
         const n = name.read();
         if (n === null) return false;

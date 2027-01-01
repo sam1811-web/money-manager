@@ -18,12 +18,13 @@
   }
 
   const ICONS = {
-    overview: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
     entries: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
     stats: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.5A9 9 0 0 1 20.5 8H16z',
     plan: 'M6 21V4h12l-3 4 3 4H6',
     accounts: 'M4 8h16v12H4zM4 8l12-4v4M15 14h1',
-    settings: 'M4 8h7M17 8h3M4 16h3M13 16h7M14 5v6M10 13v6',
+    settings: 'M5 12h.01M12 12h.01M19 12h.01',
+    filter: 'M4 5h16l-6 7v6l-4 2v-8z',
+    star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z',
     plus: 'M12 5v14M5 12h14',
     prev: 'M15 5l-7 7 7 7',
     next: 'M9 5l7 7-7 7',
@@ -128,14 +129,14 @@
         h('input', { type: 'radio', name, value: v, checked: v === value, 'data-keep': `${label}-${v}`, onchange: () => onpick(v) }), h('span', null, text))));
   }
 
-  /** `onsave` returns true to close. `also` is a second way to save. */
-  function dialog(title, body, { save = 'Save', onsave, also, remove, danger } = {}) {
+  /** `onsave` returns true to close. `also` is a second way to save. `panel` sits under the scrolling part. */
+  function dialog(title, body, { save = 'Save', onsave, also, remove, danger, cls, panel } = {}) {
     const close = () => { dlg.close(); dlg.remove(); };
-    const dlg = h('dialog', { 'aria-label': title },
+    const dlg = h('dialog', { 'aria-label': title, class: cls },
       h('form', { novalidate: true, onsubmit: (e) => { e.preventDefault(); if (!onsave || onsave()) close(); } },
         h('div', { class: 'dialog-head' }, h('h2', null, title),
           h('button', { type: 'button', class: 'round', 'aria-label': 'Close', onclick: close }, icon('close'))),
-        h('div', { class: 'dialog-body' }, body),
+        h('div', { class: 'dialog-body' }, body), panel,
         h('div', { class: 'actions' },
           remove && h('button', { type: 'button', class: 'danger-text', onclick: () => { if (remove.run()) close(); } }, remove.label),
           h('span', { class: 'grow' }),
