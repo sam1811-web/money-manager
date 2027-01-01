@@ -17,23 +17,11 @@
     return el;
   }
 
-  const ICONS = {
-    entries: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
-    stats: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.5A9 9 0 0 1 20.5 8H16z',
-    plan: 'M6 21V4h12l-3 4 3 4H6',
-    accounts: 'M4 8h16v12H4zM4 8l12-4v4M15 14h1',
-    settings: 'M5 12h.01M12 12h.01M19 12h.01',
-    filter: 'M4 5h16l-6 7v6l-4 2v-8z',
-    star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z',
-    plus: 'M12 5v14M5 12h14',
-    prev: 'M15 5l-7 7 7 7',
-    next: 'M9 5l7 7-7 7',
-    close: 'M6 6l12 12M18 6L6 18',
-    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5',
-  };
-  const icon = (name) => h('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: ICONS[name] }));
+  const icon = (name) => h('svg', { class: 'icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, h('path', { d: Icons.paths[name] }));
+  /** The drawing for an emoji. One without a drawing is shown as it is. */
+  const glyph = (emoji) => (Object.hasOwn(Icons.paths, emoji) ? icon(emoji) : emoji);
   const color = (n) => `var(--c${n})`;
-  const tile = (emoji, n) => h('span', { class: 'tile', style: { '--tile': color(n) }, 'aria-hidden': 'true' }, emoji);
+  const tile = (emoji, n) => h('span', { class: 'tile', style: { '--tile': color(n) }, 'aria-hidden': 'true' }, glyph(emoji));
 
   // ---------- dates ----------
   const dateFmt = (opts) => {
@@ -232,7 +220,9 @@
         const share = Math.round((c.total / total) * 100);
         return h('g', { class: 'slice', tabindex: 0, role: 'img', 'aria-label': `${c.name}, ${money(c.total)}, ${share}%`, 'data-tip': `${c.name}\n${money(c.total)}, ${share}%` },
           h('path', { style: { fill: color(c.color) }, d: `M${at(a, R)}A${R},${R} 0 ${large} 1 ${at(b, R)}L${at(b2, r)}A${r},${r} 0 ${large} 0 ${at(a2, r)}Z` }),
-          share >= 7 && h('text', { x, y: y + 6, 'text-anchor': 'middle', class: 'slice-icon' }, c.icon));
+          share >= 7 && (Object.hasOwn(Icons.paths, c.icon)
+            ? h('g', { class: 'slice-icon', transform: `translate(${x - 9} ${y - 9}) scale(.75)` }, h('path', { d: Icons.paths[c.icon] }))
+            : h('text', { x, y: y + 6, 'text-anchor': 'middle' }, c.icon)));
       }),
       h('text', { x: C, y: C - 8, 'text-anchor': 'middle' }, centre),
       h('text', { x: C, y: C + 14, 'text-anchor': 'middle', class: 'donut-total' }, money(total, { compact: total >= 1e9 })));
@@ -258,5 +248,5 @@
   main.addEventListener('pointerleave', hideTip);
   main.addEventListener('focusout', hideTip);
 
-  window.UI = { h, icon, tile, color, fmt, toast, attempt, download, field, select, segmented, dialog, incomeSpentChart, balanceChart, donut, hideTip };
+  window.UI = { h, icon, glyph, tile, color, fmt, toast, attempt, download, field, select, segmented, dialog, incomeSpentChart, balanceChart, donut, hideTip };
 })();

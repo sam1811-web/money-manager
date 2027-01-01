@@ -3,7 +3,7 @@
 const CACHE = 'money-manager-app';
 // Only what the app needs to run. The home-screen icons are left out: the phone keeps its own copy.
 const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/96.png', 'icons/192.png',
-  'js/core.js', 'js/store.js', 'js/photos.js', 'js/ui.js', 'js/dialogs.js', 'js/install.js', 'js/app.js'];
+  'js/core.js', 'js/store.js', 'js/photos.js', 'js/icons.js', 'js/ui.js', 'js/dialogs.js', 'js/install.js', 'js/app.js'];
 const URLS = new Set(FILES.map((f) => new URL(f, self.location).href));
 
 /** Saves one file, trying again if the connection drops. */

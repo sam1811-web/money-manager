@@ -111,7 +111,7 @@ select.on { border-color: var(--brand-ink); }
 .brand img { width: 38px; height: 38px; }
 nav { display: grid; gap: 4px; }
 nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; color: var(--ink-2); }
-nav a[href="#settings"] .icon { stroke-width: 4; }
+nav a[aria-current] .icon { fill: color-mix(in srgb, currentColor 22%, transparent); }
 nav a:hover { background: var(--sunk); text-decoration: none; }
 nav a[aria-current] { background: var(--brand-soft); color: var(--brand-ink); }
 .add { background: var(--sun); color: var(--on-sun); min-height: 50px; border-radius: 14px; }
@@ -178,7 +178,12 @@ input:focus-visible + span, input:focus-visible + .tile { outline: 3px solid var
 .empty p { max-width: 42ch; margin-inline: auto; }
 .empty button { margin-top: 14px; }
 
-.tile { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 13px; font-size: 1.3rem; line-height: 1; background: color-mix(in srgb, var(--tile) 20%, var(--surface)); }
+.tile { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: 1.3rem; line-height: 1; color: #fff; background: color-mix(in srgb, var(--tile) 80%, #101426); }
+.tile .icon { width: 54%; height: 54%; stroke-width: 1.9; }
+.sub .icon { width: 15px; height: 15px; margin-right: 5px; vertical-align: -2px; }
+.with-icon { display: flex; align-items: center; gap: 10px; }
+.pick .tile { width: 32px; height: 32px; }
+.empty-icon .icon { width: 46px; height: 46px; stroke-width: 1.5; color: var(--brand-ink); }
 .row { width: calc(100% + 20px); margin-inline: -10px; padding: 9px 10px; background: none; color: inherit; gap: 13px; text-align: left; font-weight: 600; }
 .row:hover { background: var(--sunk); filter: none; }
 .row.now { background: var(--brand-soft); }
@@ -244,7 +249,7 @@ path.s1 { fill: var(--c1); } path.s2 { fill: var(--c2); }
 .slice path { transition: opacity .15s; }
 .donut:hover .slice:not(:hover) path { opacity: .45; }
 .slice:focus-visible path { stroke: var(--ink); stroke-width: 2; }
-.donut .slice-icon { font-size: 17px; }
+.donut .slice-icon path { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .donut .donut-total { font-size: 19px; font-weight: 750; fill: var(--ink); }
 .legend { display: flex; gap: 18px; font-size: .875rem; color: var(--ink-2); }
 .key::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 4px; margin-right: 6px; }

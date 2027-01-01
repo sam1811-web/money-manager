@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = Core;
-  const { h, icon, tile, fmt, toast, attempt, field, select, segmented, dialog } = UI;
+  const { h, icon, glyph, tile, fmt, toast, attempt, field, select, segmented, dialog } = UI;
   const S = () => Store.state;
   const today = () => C.toISO(new Date());
   const money = (n, opts) => C.formatMoney(n, S().currency, opts);
@@ -10,7 +10,8 @@
 
   const FREQ_LABEL = { weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' };
   const TYPE_LABEL = { expense: 'Expense', income: 'Income', transfer: 'Transfer' };
-  const EMOJI = ['🛒', '🍜', '🍱', '☕', '🍺', '🍰', '🚃', '🚗', '⛽', '🚲', '✈️', '🏨', '🏠', '💡', '💧', '📱', '🌐', '🛍️', '👕', '👟', '💄', '💇', '💊', '🏥', '🦷', '🏋️', '⚽', '🎬', '🎮', '🎵', '📚', '🎓', '👶', '🐶', '🐱', '🎁', '💐', '🎉', '🔧', '🧹', '🪑', '💻', '🧾', '🏛️', '🛡️', '🙏', '💼', '💰', '📈', '🏦', '📦', '🏷️'];
+  const KIND_COLOR = { cash: 6, bank: 1, card: 2, ewallet: 3, savings: 5, investment: 7, loan: 8 };
+  const EMOJI = Icons.categories;
 
   const amountInput = (value) => h('input', { type: 'text', inputmode: C.decimalsFor(S().currency) ? 'decimal' : 'numeric', autocomplete: 'off', value });
   const amountError = () => (C.decimalsFor(S().currency) ? 'Enter an amount, such as 12.50.' : 'Enter a whole amount, such as 1200.');
@@ -48,7 +49,7 @@
       el.replaceChildren(picker, ...(el.photo ? [
         data ? h('a', { href: data, download: 'receipt.jpg', title: 'Download photo' }, h('img', { src: data, alt: 'Receipt' })) : h('span', { class: 'hint' }, 'The photo is not in this browser.'),
         h('button', { type: 'button', class: 'quiet', onclick: () => { el.photo = ''; show(); } }, 'Remove photo'),
-      ] : [h('button', { type: 'button', onclick: () => picker.click() }, '📷 Add receipt photo')]));
+      ] : [h('button', { type: 'button', onclick: () => picker.click() }, icon('📷'), 'Add receipt photo')]));
     }
     show();
     if (el.photo) Photos.get(el.photo).then((data) => show(Photos.isPhoto(data) && data), () => {});
@@ -152,7 +153,7 @@
         h('span', { class: 'what' }, h('span', { class: 'title' }, t.note || nameOf(S().categories, t.categoryId)), h('span', { class: 'sub' }, fmt.full(b.date))),
         h('span', { class: 'num' }, money(b.amount))));
     }));
-    const account = field('Money went to', select(S().accounts.map((a) => [a.id, `${C.ACCOUNT_KINDS[a.kind][0]} ${a.name}`]), S().tx.find((t) => t.id === person.bills[0].id).accountId));
+    const account = field('Money went to', select(S().accounts.map((a) => [a.id, a.name]), S().tx.find((t) => t.id === person.bills[0].id).accountId));
     const date = field('Paid back on', h('input', { type: 'date', max: today(), value: today() }));
     const chosen = () => { error.textContent = ids.length ? '' : 'Choose at least one bill.'; return ids.length > 0; };
     dialog(`${person.name} owes you`, [total, bills, error, h('div', { class: 'pair' }, account, date)], {
@@ -235,7 +236,7 @@
         onclick: () => { run(); rows[name].error(''); sync(); open(''); } }, tile(emoji, color), h('span', { class: 'cat-name' }, item.name));
       const body = name === 'amount' ? keypad(amount.control, amountDone) : h('div', { class: 'cat-grid' }, name === 'category'
         ? s.categories.filter((c) => c.type === type).map((c) => choice(c, c.icon, c.color, picked[type] === c.id, () => { picked[type] = c.id; }))
-        : s.accounts.map((a) => choice(a, C.ACCOUNT_KINDS[a.kind][0], 1, accounts[name] === a.id, () => { accounts[name] = a.id; })));
+        : s.accounts.map((a) => choice(a, C.ACCOUNT_KINDS[a.kind][0], KIND_COLOR[a.kind], accounts[name] === a.id, () => { accounts[name] = a.id; })));
       panel.replaceChildren(h('div', { class: 'panel-head' }, h('span', null, rows[name].querySelector('label').textContent),
         h('button', { type: 'button', class: 'round', 'aria-label': 'Close choices', onclick: () => open('') }, icon('close'))), body);
     }
@@ -264,11 +265,11 @@
         amount.querySelector('label').textContent = splitting() ? 'Total paid' : 'Amount';
       }
       const chosen = s.categories.find((c) => c.id === picked[type]);
-      category.control.textContent = chosen ? `${chosen.icon} ${chosen.name}` : 'Choose';
+      category.control.replaceChildren(...(chosen ? [tile(chosen.icon, chosen.color), chosen.name] : ['Choose']));
       category.control.classList.toggle('unset', !chosen);
       for (const key of ['account', 'toAccount']) {
         const a = s.accounts.find((x) => x.id === accounts[key]);
-        rows[key].control.textContent = `${C.ACCOUNT_KINDS[a.kind][0]} ${a.name}`;
+        rows[key].control.replaceChildren(tile(C.ACCOUNT_KINDS[a.kind][0], KIND_COLOR[a.kind]), a.name);
       }
     }
     sync();
@@ -363,7 +364,7 @@
 
   function accountDialog(existing, seeEntries) {
     const name = nameField(S().accounts, existing);
-    const kind = field('Kind', select(Object.entries(C.ACCOUNT_KINDS).map(([k, [emoji, label]]) => [k, `${emoji} ${label}`]), existing?.kind || 'bank'));
+    const kind = field('Kind', select(Object.entries(C.ACCOUNT_KINDS).map(([k, [, label]]) => [k, label]), existing?.kind || 'bank'));
     const opening = field('Starting balance', amountInput(C.amountForInput(existing?.opening || 0, S().currency)),
       'What it held before your first entry. Use a minus sign for money you owe, such as on a card or loan.');
     opening.control.setAttribute('inputmode', 'text'); // number pads often have no minus sign
@@ -405,7 +406,7 @@
         h('input', { type: 'radio', name: cls, checked: v === current, 'aria-label': legend === 'Colour' ? colorNames[i] : v, onchange: () => pick(v) }), draw(v)))));
     dialog(existing ? 'Edit category' : 'Add category', [
       h('div', { class: 'pair' }, name, !existing && type),
-      radios('Icon', 'emoji-grid', EMOJI.includes(chosen) ? EMOJI : [chosen, ...EMOJI], chosen, (v) => { chosen = v; }, (v) => h('span', null, v)),
+      radios('Icon', 'emoji-grid', EMOJI.includes(chosen) ? EMOJI : [chosen, ...EMOJI], chosen, (v) => { chosen = v; }, (v) => h('span', null, glyph(v))),
       radios('Colour', 'swatches', [0, 1, 2, 3, 4, 5, 6, 7, 8], hue, (v) => { hue = v; }, (v) => h('span', { style: { background: UI.color(v) } })),
       builtIn && h('p', { class: 'hint' }, "This category can't be deleted. It holds entries from categories you delete."),
     ], {
@@ -428,7 +429,7 @@
 
   function budgetDialog() {
     const fields = S().categories.filter((c) => c.type === 'expense').map((c) => {
-      const el = field(`${c.icon} ${c.name}`, amountInput(c.budget ? C.amountForInput(c.budget, S().currency) : ''));
+      const el = field(c.name, amountInput(c.budget ? C.amountForInput(c.budget, S().currency) : ''));
       el.categoryId = c.id;
       return el;
     });
@@ -448,5 +449,5 @@
     });
   }
 
-  window.Dialogs = { entryDialog, settleDialog, accountDialog, categoryDialog, budgetDialog, FREQ_LABEL, TYPE_LABEL };
+  window.Dialogs = { entryDialog, settleDialog, accountDialog, categoryDialog, budgetDialog, FREQ_LABEL, TYPE_LABEL, KIND_COLOR };
 })();

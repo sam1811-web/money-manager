@@ -2,8 +2,8 @@
 (function () {
   'use strict';
   const C = Core;
-  const { h, icon, tile, fmt, toast, attempt, download, field, select, segmented, dialog } = UI;
-  const { entryDialog, settleDialog, accountDialog, categoryDialog, budgetDialog, FREQ_LABEL, TYPE_LABEL } = Dialogs;
+  const { h, icon, glyph, tile, fmt, toast, attempt, download, field, select, segmented, dialog } = UI;
+  const { entryDialog, settleDialog, accountDialog, categoryDialog, budgetDialog, FREQ_LABEL, TYPE_LABEL, KIND_COLOR } = Dialogs;
   const main = document.getElementById('main');
 
   const view = {
@@ -22,7 +22,7 @@
   const button = (label, onclick, cls = '', props) => h('button', { type: 'button', class: cls, onclick, ...props }, label);
   const card = (title, action, ...body) => h('section', { class: 'card' },
     title && h('div', { class: 'card-head' }, h('h2', null, title), action), body);
-  const empty = (emoji, text, label, run) => h('div', { class: 'empty' }, h('span', { class: 'empty-icon', 'aria-hidden': 'true' }, emoji),
+  const empty = (emoji, text, label, run) => h('div', { class: 'empty' }, h('span', { class: 'empty-icon', 'aria-hidden': 'true' }, glyph(emoji)),
     h('p', null, text), label && button(label, run));
 
   /** The coloured top of every page: one bar with a title and round buttons, then tabs. */
@@ -56,7 +56,7 @@
     const c = find(s.categories, t.categoryId);
     const waiting = (t.split || []).reduce((n, p) => n + (p.paidOn ? 0 : p.amount), 0);
     return { icon: c.icon, color: c.color, title: t.note || c.name, sub: [
-      t.split && `👥 ${waiting ? `${money(waiting)} to get back` : 'All paid back'}`, t.note && c.name, find(s.accounts, t.accountId).name,
+      t.split && (waiting ? `${money(waiting)} to get back` : 'All paid back'), t.note && c.name, find(s.accounts, t.accountId).name,
     ].filter(Boolean).join(' · ') };
   }
   const signed = (t) => ({ income: '+', expense: '−', transfer: '' }[t.type] + money(t.amount));
@@ -65,7 +65,7 @@
     const d = describe(t);
     return h('li', null, h('button', { type: 'button', class: 'row', onclick },
       tile(d.icon, d.color),
-      h('span', { class: 'what' }, h('span', { class: 'title' }, d.title), h('span', { class: 'sub' }, sub || d.sub, t.photo && ' · 📷')),
+      h('span', { class: 'what' }, h('span', { class: 'title' }, d.title), h('span', { class: 'sub' }, t.split && icon('👥'), sub || d.sub, t.photo && [' · ', icon('📷')])),
       h('span', { class: `num ${t.type}` }, signed(t))));
   }
   const entryRow = (t) => row(t, () => entryDialog({ existing: t }));
@@ -174,7 +174,7 @@
         const left = i.budget - i.spent;
         return h('li', null, tile(c.icon, c.color), h('div', null,
           h('div', { class: 'between' }, h('span', { class: 'title' }, i.name),
-            h('span', { class: `num status${left < 0 ? ' bad' : ''}` }, left < 0 ? `⚠ Over by ${money(-left)}` : `${money(left)} left`)),
+            h('span', { class: `num status${left < 0 ? ' bad' : ''}` }, left < 0 ? `Over by ${money(-left)}` : `${money(left)} left`)),
           meter(i.spent, i.budget, `${i.name}: ${money(i.spent)} of ${money(i.budget)} spent`),
           h('span', { class: 'sub' }, `${money(i.spent)} of ${money(i.budget)}`)));
       })) : empty('🎯', 'Decide what each category can cost per month, and see what is left here.', 'Set budgets', budgetDialog));
@@ -234,7 +234,7 @@
       'aria-label': label, 'data-keep': key, class: view[key] ? 'on' : '',
       onchange: (e) => { view[key] = e.target.value; e.target.classList.toggle('on', Boolean(view[key])); view.limit = 100; draw(); },
     });
-    const group = (type) => s.categories.filter((c) => c.type === type).map((c) => [c.id, `${c.icon} ${c.name}`]);
+    const group = (type) => s.categories.filter((c) => c.type === type).map((c) => [c.id, c.name]);
     draw();
     const owed = C.owedBy(s, today());
     return [(view.filters || filtered() || view.period !== 'month') && h('div', { class: 'filters' },
@@ -243,7 +243,7 @@
       filter('type', 'All types', Object.entries(TYPE_LABEL)),
       filter('categoryId', 'All categories', [...group('expense'), ...group('income')]),
       filter('accountId', 'All accounts', s.accounts.map((a) => [a.id, a.name]))),
-    owed > 0 && button([h('span', null, '👥 Friends owe you'), h('span', { class: 'num' }, money(owed), icon('next'))], () => { view.tab = 'summary'; render(); scrollUp(); }, 'owed'), results];
+    owed > 0 && button([h('span', { class: 'with-icon' }, icon('👥'), 'Friends owe you'), h('span', { class: 'num' }, money(owed), icon('next'))], () => { view.tab = 'summary'; render(); scrollUp(); }, 'owed'), results];
   }
 
   function dayDialog(date) {
@@ -343,7 +343,6 @@
     const friendsOwe = C.owedBy(s, today());
     const own = sum(values.filter((v) => v > 0)) + friendsOwe;
     const owe = Math.abs(sum(values.filter((v) => v < 0)));
-    const kindColor = { cash: 6, bank: 1, card: 2, ewallet: 3, savings: 5, investment: 7, loan: 8 };
     const signedMoney = (n) => h('span', { class: `num${n < 0 ? ' expense' : n > 0 ? ' income' : ' zero'}` }, net(n));
     const seeEntries = (a) => () => { Object.assign(view, NO_FILTERS, { tab: 'daily', period: 'all', accountId: a.id, filters: true }); location.hash = 'entries'; };
     const groups = Object.entries(C.ACCOUNT_KINDS).map(([kind, [emoji, label]]) => ({ kind, emoji, label, list: s.accounts.filter((a) => a.kind === kind) })).filter((g) => g.list.length);
@@ -352,7 +351,7 @@
     h('div', { class: 'days' }, groups.map((g) => h('section', { class: 'card flat group' },
       h('h2', null, h('span', null, g.label), signedMoney(sum(g.list.map((a) => bal[a.id])))),
       h('ul', { class: 'rows' }, g.list.map((a) => h('li', null, h('button', { type: 'button', class: 'row', onclick: () => accountDialog(a, seeEntries(a)) },
-        tile(g.emoji, kindColor[g.kind]), h('span', { class: 'what' }, h('span', { class: 'title' }, a.name)), signedMoney(bal[a.id])))))))),
+        tile(g.emoji, KIND_COLOR[g.kind]), h('span', { class: 'what' }, h('span', { class: 'title' }, a.name)), signedMoney(bal[a.id])))))))),
     friends(),
     s.accounts.length > 1 && button('Move money between accounts', () => entryDialog({ type: 'transfer' })),
     card('Total over twelve months', null, UI.balanceChart(C.balanceTrend(s, today()), (n, o) => (n < 0 ? '−' : '') + money(Math.abs(n), o)))];
