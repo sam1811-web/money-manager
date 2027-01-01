@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Money Manager</title>
+  <meta name="description" content="Track spending, budgets, accounts and shared bills. Your data stays on your device.">
+  <meta name="theme-color" content="#0e1c52">
+  <meta name="apple-mobile-web-app-title" content="Money">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/180.png">
+  <link rel="icon" type="image/png" href="icons/96.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="side">
+    <p class="brand"><img src="icons/96.png" alt="">Money Manager</p>
+    <nav aria-label="Main">
+      <a href="#overview">Home</a>
+      <a href="#entries">Entries</a>
+      <a href="#stats">Stats</a>
+      <a href="#plan">Plan</a>
+      <a href="#accounts">Accounts</a>
+      <a href="#settings">Settings</a>
+    </nav>
+    <button class="primary add" id="add" type="button" aria-label="Add entry">Add entry</button>
+  </header>
+  <a class="gear" id="gear" href="#settings" aria-label="Settings"></a>
+  <main id="main" tabindex="-1"></main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="tip" hidden></div>
+  <noscript>Money Manager needs JavaScript to run.</noscript>
+  <script src="js/core.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/photos.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/dialogs.js"></script>
+  <script src="js/install.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
