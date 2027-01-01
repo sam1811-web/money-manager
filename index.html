@@ -14,6 +14,12 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div id="splash" role="status">
+    <img src="icons/192.png" alt="" width="112" height="112">
+    <p>Money Manager</p>
+    <div class="loader" aria-hidden="true"></div>
+    <span class="sr">Loading</span>
+  </div>
   <header class="side">
     <p class="brand"><img src="icons/96.png" alt="">Money Manager</p>
     <nav aria-label="Main">
@@ -28,7 +34,7 @@
   <main id="main" tabindex="-1"></main>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="tip" hidden></div>
-  <noscript>Money Manager needs JavaScript to run.</noscript>
+  <noscript><style>#splash { display: none; }</style>Money Manager needs JavaScript to run.</noscript>
   <script src="js/core.js"></script>
   <script src="js/store.js"></script>
   <script src="js/photos.js"></script>

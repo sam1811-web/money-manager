@@ -121,7 +121,18 @@ nav a[aria-current] { background: var(--brand-soft); color: var(--brand-ink); }
 .problem { padding: 12px 16px; border: 1px solid var(--bad-fill); border-radius: 12px; background: var(--surface); }
 
 
+/* Loading screen. If the app can't start, it hides itself so any message can be seen. */
+#splash { position: fixed; z-index: 10; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--brand); color: #fff; transition: opacity .25s; animation: splash-off 0s 8s forwards; }
+#splash.done { opacity: 0; pointer-events: none; }
+#splash img { border-radius: 25px; box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 14px 34px rgb(0 0 0 / .35); }
+#splash p { font-size: 1.375rem; font-weight: 750; }
+.loader { width: 132px; height: 5px; border-radius: 3px; overflow: hidden; background: rgb(255 255 255 / .18); }
+.loader::before { content: ""; display: block; width: 45%; height: 100%; border-radius: 3px; background: var(--sun); animation: loading .9s ease-in-out infinite alternate; }
+@keyframes loading { from { transform: translateX(0); } to { transform: translateX(122%); } }
+@keyframes splash-off { to { visibility: hidden; } }
+
 /* Coloured page top */
+.top { position: sticky; z-index: 2; top: 0; }
 .band { background: var(--brand); color: #fff; padding-top: calc(10px + env(safe-area-inset-top)); }
 .bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 52px; }
 .bar h1 { font-size: 1.125rem; text-align: center; }
@@ -350,10 +361,13 @@ dialog form { display: flex; flex-direction: column; flex: 1; min-width: 0; min-
   .split { gap: 12px; }
 }
 @media (max-width: 700px) {
-  body { display: block; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+  /* The page itself never moves: the list scrolls between the top bar and the menu. */
+  html { height: 100%; overflow: hidden; background: var(--brand); }
+  body { position: fixed; inset: 0; min-height: 0; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); -webkit-tap-highlight-color: transparent; }
+  main { grid-area: 1 / 1; overflow: hidden auto; overscroll-behavior-y: contain; }
   .wrap { padding-inline: 16px; }
-  .content { padding-block: 10px 160px; gap: 10px; }
-  .band { padding-top: env(safe-area-inset-top); }
+  .content { padding-block: 10px 96px; gap: 10px; }
+  .band { padding-top: calc(4px + env(safe-area-inset-top)); }
   .band .wrap { padding-inline: 8px; }
   .card { padding: 16px; border-radius: 18px; }
   .card.flat { margin-inline: -16px; border-radius: 0; box-shadow: none; }
@@ -361,7 +375,7 @@ dialog form { display: flex; flex-direction: column; flex: 1; min-width: 0; min-
   .tile { width: 38px; height: 38px; font-size: 1.15rem; }
   .side { display: contents; }
   .brand { display: none; }
-  nav { position: fixed; z-index: 3; inset: auto 0 0; grid-template-columns: repeat(4, 1fr); gap: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); }
+  nav { z-index: 3; grid-area: 2 / 1; grid-template-columns: repeat(4, 1fr); gap: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); }
   nav a { flex-direction: column; gap: 2px; padding: 6px 2px; font-size: .75rem; }
   nav a[aria-current] { background: none; }
   nav a[href="#plan"] { display: none; }
@@ -388,6 +402,9 @@ dialog form { display: flex; flex-direction: column; flex: 1; min-width: 0; min-
 @supports (-webkit-touch-callout: none) {
   input[type=date] { -webkit-appearance: none; appearance: none; }
   input[type=date]::-webkit-date-and-time-value { text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader::before { width: 100%; animation: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] { animation: rise .2s ease-out; }

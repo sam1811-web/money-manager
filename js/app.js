@@ -243,7 +243,7 @@
       filter('type', 'All types', Object.entries(TYPE_LABEL)),
       filter('categoryId', 'All categories', [...group('expense'), ...group('income')]),
       filter('accountId', 'All accounts', s.accounts.map((a) => [a.id, a.name]))),
-    owed > 0 && button([h('span', null, '👥 Friends owe you'), h('span', { class: 'num' }, money(owed), icon('next'))], () => { view.tab = 'summary'; render(); scrollTo(0, 0); }, 'owed'), results];
+    owed > 0 && button([h('span', null, '👥 Friends owe you'), h('span', { class: 'num' }, money(owed), icon('next'))], () => { view.tab = 'summary'; render(); scrollUp(); }, 'owed'), results];
   }
 
   function dayDialog(date) {
@@ -304,7 +304,7 @@
     const left = roundButton('search', 'Search', search(true), { 'data-keep': 'search' });
     const right = [roundButton('star', 'Favourites', favourites), roundButton('filter', 'Filter', search(false), { 'aria-expanded': String(view.tab === 'daily' && view.filters), 'data-keep': 'filter' })];
     return [[band(allTime ? bar(left, h('h1', null, 'All time'), right) : monthNav(byYear, left, right),
-      tabs('View', [['daily', 'Daily'], ['calendar', 'Calendar'], ['monthly', 'Monthly'], ['summary', 'Summary']], view.tab, (v) => { view.tab = v; render(); })),
+      tabs('View', [['daily', 'Daily'], ['calendar', 'Calendar'], ['monthly', 'Monthly'], ['summary', 'Summary']], view.tab, (v) => { view.tab = v; render(); scrollUp(); })),
     monthStrip(C.monthSummary(S(), allTime ? '' : byYear ? view.month.slice(0, 4) : view.month))], body];
   }
 
@@ -494,13 +494,16 @@
   const pages = { entries, stats, plan, accounts, settings, look, categories, data };
   const currentPage = () => (Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'entries');
 
+  /** Back to the top. On phones `main` scrolls; on computers the page does. */
+  const scrollUp = () => { main.scrollTop = 0; scrollTo(0, 0); };
+
   function render() {
     // Keep keyboard focus on the same control after redrawing.
     const keep = main.contains(document.activeElement) && document.activeElement.dataset.keep;
     const page = currentPage();
     UI.hideTip();
     const [top, ...body] = pages[page]();
-    main.replaceChildren(...[top].flat(), h('div', { class: 'wrap content' },
+    main.replaceChildren(h('div', { class: 'top' }, top), h('div', { class: 'wrap content' },
       Store.problem && h('p', { class: 'problem', role: 'alert' }, Store.problem), body));
     for (const a of document.querySelectorAll('nav a')) {
       const inMore = a.hash === '#settings' && ['look', 'categories', 'data'].includes(page);
@@ -513,7 +516,7 @@
   const add = document.getElementById('add');
   add.prepend(icon('plus'));
   add.addEventListener('click', () => entryDialog());
-  window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); main.focus({ preventScroll: true }); });
+  window.addEventListener('hashchange', () => { render(); scrollUp(); main.focus({ preventScroll: true }); });
   Store.onChange(render);
   Store.onChange(Install.protect);
   let copyTimer;
@@ -542,6 +545,19 @@
     history.replaceState(null, '', location.pathname);
     entryDialog();
   }
+
+  // iPhones can leave the whole page pushed up after the keyboard closes or the app reopens. Put it back.
+  const settlePage = () => setTimeout(() => {
+    if (matchMedia('(max-width: 700px)').matches && !document.activeElement?.matches('input, select')) scrollTo(0, 0);
+  }, 60);
+  for (const event of ['focusout', 'pageshow', 'visibilitychange']) window.addEventListener(event, settlePage);
+
+  // The loading screen stays just long enough to be seen, then fades out.
+  const splash = document.getElementById('splash');
+  setTimeout(() => {
+    splash.classList.add('done');
+    setTimeout(() => splash.remove(), 300);
+  }, Math.max(0, 1100 - performance.now()));
 
   /** If the saved data is gone or unreadable, bring back the newest automatic copy. */
   async function recover() {
